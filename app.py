@@ -635,7 +635,8 @@ def adjust_dialog(v: int):
 
 def set_dealer_cb(i: int):
     g = ss["game"]
-    g.set_dealer(i, int(ss.get("dealer_streak_in", 0)))
+    g.dealer = i                                       # 直接改欄位，不依賴 mahjong_core 的新方法
+    g.streak = max(0, int(ss.get("dealer_streak_in", 0)))
     ss["_swap_done"] = True
     ss["open_dialog"] = "seat"
     flash("success", f"已把莊家改為 {g.players[i]}（連莊 {g.streak}）。")
