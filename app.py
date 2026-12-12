@@ -633,6 +633,14 @@ def adjust_dialog(v: int):
             st.rerun()
 
 
+def set_dealer_cb(i: int):
+    g = ss["game"]
+    g.set_dealer(i, int(ss.get("dealer_streak_in", 0)))
+    ss["_swap_done"] = True
+    ss["open_dialog"] = "seat"
+    flash("success", f"已把莊家改為 {g.players[i]}（連莊 {g.streak}）。")
+
+
 @st.dialog("調整位置")
 def seat_dialog(v: int):
     if ss.pop("_swap_done", False):
@@ -651,6 +659,18 @@ def seat_dialog(v: int):
     seat_cross(cell, key="seatswap_board")
     if sel is not None:
         st.caption(f"已選：{g.players[sel]}。再點另一位互換，或再點一次自己取消。")
+
+    st.divider()
+    st.markdown("**更改莊家**")
+    st.caption(f"目前莊家：{md_escape(g.players[g.dealer])}（連莊 {g.streak}）。"
+               "圈風與局數不變，連莊數依下方設定。")
+    st.number_input("改莊後的連莊數", min_value=0, max_value=20, value=0, step=1,
+                    key="dealer_streak_in")
+    for i in range(4):
+        is_dealer = i == g.dealer
+        st.button(("🔴 " if is_dealer else "") + g.players[i] + ("（現任莊家）" if is_dealer else ""),
+                  key=f"set_dealer_{i}", on_click=set_dealer_cb, args=(i,), disabled=is_dealer,
+                  use_container_width=True)
 
 
 @st.dialog("統計／結算")

@@ -269,3 +269,11 @@ def test_aggregate_players_merges_games_by_name():
     assert aggregate_players([]) == []
     nets = [a["net"] for a in aggregate_players([g1, g2])]
     assert nets == sorted(nets, reverse=True)
+
+
+def test_set_dealer_changes_dealer_and_streak():
+    g = Game(players=["A", "B", "C", "D"], rules=Rules())
+    g.set_dealer(2, 3)
+    assert g.dealer == 2 and g.streak == 3 and g.wind_round == 0
+    g.apply_win(2, "自摸", 1)
+    assert g.streak == 4

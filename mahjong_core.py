@@ -288,6 +288,13 @@ class Game:
             for pay in h.get("payments", []):
                 pay["payer"] = inv[pay["payer"]]
 
+    def set_dealer(self, i: int, streak: int = 0) -> None:
+        """直接指定莊家（座位編號）與連莊數；圈風、局數不變。"""
+        if i not in (0, 1, 2, 3):
+            raise ValueError("座位編號必須是 0~3")
+        self.dealer = i
+        self.streak = max(0, int(streak))
+
     def undo(self) -> bool:
         if not self.history:
             return False
