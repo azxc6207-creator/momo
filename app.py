@@ -580,45 +580,28 @@ def md_html(text: str) -> str:
     return (str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
 
 
-def form_row(label: str):
-    """左邊標籤、右邊控制項的一列（仿計算分數視窗）。"""
-    left, right = st.columns([1, 2.3])
-    left.markdown(f"**{label}**")
-    return right
-
-
 @st.dialog("記錄胡牌")
 def win_dialog(winner: int, v: int, tai_table: dict):
     g: Game = ss["game"]
     rules = g.rules
-    with st.container(key="winform"):
-        with form_row("胡牌玩家"):
-            st.markdown(f"**{md_escape(g.players[winner])}**（{g.seat_wind(winner)}家）")
-        with form_row("胡牌方式"):
-            way = st.radio("胡牌方式", ["胡牌", "自摸"], horizontal=True, key=f"w_kind_{v}",
-                           label_visibility="collapsed")
-        kind = "自摸" if way == "自摸" else "放槍"
-        discarder = None
-        if kind == "放槍":
-            others = [i for i in range(4) if i != winner]
-            with form_row("放槍人"):
-                chosen = st.radio("放槍人", [g.players[i] for i in others], horizontal=True,
-                                  key=f"w_dis_{v}", label_visibility="collapsed")
-            discarder = others[[g.players[i] for i in others].index(chosen)]
+    st.markdown(f"**胡牌玩家：{md_escape(g.players[winner])}**（{g.seat_wind(winner)}家）")
+    others = [i for i in range(4) if i != winner]
+    labels = ["自摸"] + [f"{g.players[i]} 放槍" for i in others]
+    way = st.radio("胡牌方式（自摸，或選誰放槍）", labels, horizontal=True, key=f"w_how_{v}")
+    kind = "自摸" if way == "自摸" else "放槍"
+    discarder = None if kind == "自摸" else others[labels.index(way) - 1]
 
-        choices = [n for n in tai_table if n != ZIMO]
-        with form_row("牌型台數"):
-            picked = pick_multi("牌型", choices, key=f"w_items_{v}")
-        with form_row("額外台數"):
-            extra = st.number_input("額外台數（花牌、花槓、其他）", min_value=0, step=1, value=0,
-                                    key=f"w_extra_{v}", label_visibility="collapsed")
+    choices = [n for n in tai_table if n != ZIMO]
+    c_pat, c_extra = st.columns([3, 2])
+    with c_pat:
+        picked = pick_multi("牌型", choices, key=f"w_items_{v}")
+    with c_extra:
+        extra = st.number_input("額外台數", min_value=0, step=1, value=0, key=f"w_extra_{v}",
+                                help="花牌、花槓、其他")
     for m in check_conflicts(picked, kind):
         st.warning(m)
 
     hand_tai, breakdown = compute_hand_tai(tai_table, picked, kind, extra)
-    detail = "、".join(f"{n} {t}" for n, t in breakdown) or "無"
-    st.caption(f"牌型台數 {hand_tai} 台（{detail}）")
-
     calc = g.calc_win(winner, kind, hand_tai, discarder)
 
     manual = st.checkbox("手動修改金額", key=f"w_man_{v}",
@@ -633,21 +616,15 @@ def win_dialog(winner: int, v: int, tai_table: dict):
 
     final = g.calc_win(winner, kind, hand_tai, discarder, override)
     total = sum(p["amount"] for p in final["payments"])
+    detail = "、".join(f"{n} {t}" for n, t in breakdown) or "無"
+    pays = "　".join(f"{md_escape(g.players[p['payer']])} {colored(-p['amount'])}"
+                    for p in final["payments"])
     with st.container(key="card_winsum"):
         st.markdown(
-            f"<div class='formula'>底 {num_html(f'{rules.base:,}')} ＋ 台 {num_html(hand_tai)}"
-            f" × {rules.tai_value:,} ＝ {num_html(f'{rules.base + hand_tai * rules.tai_value:,}')}</div>",
+            f"底 {num_html(f'{rules.base:,}')} ＋ 台 {num_html(hand_tai)} × {rules.tai_value:,}"
+            f" ＝ {num_html(f'{rules.base + hand_tai * rules.tai_value:,}')}　（{detail}）\n\n"
+            f"{pays}　**{md_escape(g.players[winner])}** {colored(total)}",
             unsafe_allow_html=True)
-        chips = "".join(
-            f"<div class='chip'><div>{md_escape(g.players[p['payer']])}</div>"
-            f"{colored(-p['amount'])}</div>" for p in final["payments"])
-        chips += (f"<div class='chip'><div>{md_escape(g.players[winner])}</div>"
-                  f"{colored(total)}</div>")
-        st.markdown(f"<div class='chips'>{chips}</div>", unsafe_allow_html=True)
-        bonus_notes = [f"{g.players[p['payer']]}：{'手動' if p['manual'] else str(p['tai']) + ' 台'}"
-                       f"{'（含莊家加成 ' + str(g.dealer_bonus_tai()) + ' 台）' if p['dealer_involved'] and not p['manual'] else ''}"
-                       for p in final["payments"]]
-        st.caption("　".join(bonus_notes))
 
     cancel, ok = st.columns(2)
     if cancel.button("取消", key=f"w_cancel_{v}"):
@@ -658,7 +635,7 @@ def win_dialog(winner: int, v: int, tai_table: dict):
         except ValueError as e:
             st.error(str(e))
         else:
-            flash("success", f"已登記：{g.players[winner]} {way}。填錯可按「復原操作」。")
+            flash("success", f"已登記：{g.players[winner]} {'自摸' if kind == '自摸' else '胡牌'}。填錯可按「復原操作」。")
             st.rerun()
 
 
