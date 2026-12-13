@@ -115,7 +115,6 @@ def init_state():
     ss.setdefault("dlg_v", 0)
     ss.setdefault("view_rot", 0)
     ss.setdefault("display_mode", DISPLAY_MODES[0])
-    ss.setdefault("swap_sel", None)
 
 
 def rules_from_state() -> Rules:
@@ -205,22 +204,50 @@ def toggle_mode():
     ss["display_mode"] = DISPLAY_MODES[1] if ss["display_mode"] == DISPLAY_MODES[0] else DISPLAY_MODES[0]
 
 
-def tap_seat(i: int):
-    """調整位置：先點一位、再點另一位，兩人互換座位。"""
-    g = ss["game"]
-    sel = ss.get("swap_sel")
-    if sel is None:
-        ss["swap_sel"] = i
-    elif sel == i:
-        ss["swap_sel"] = None
-    else:
+def open_seat_dialog():
+    """開啟「調整位置設定」：在副本上修改，按「儲存變更」才套用。"""
+    ss["seat_draft"] = Game.from_json(ss["game"].to_json(indent=None))
+    ss["seat_pick"] = None
+    ss["seat_mode"] = None
+    ss["open_dialog"] = "seat"
+
+
+def seat_pick_cb(i: int):
+    d = ss["seat_draft"]
+    pick = ss.get("seat_pick")
+    if ss.get("seat_mode") == "swap" and pick is not None and pick != i:
         order = [0, 1, 2, 3]
-        order[sel], order[i] = order[i], order[sel]
-        g.reseat(order)
-        ss["swap_sel"] = None
-        ss["_swap_done"] = True       # 通知對話視窗：整頁重跑並重新開啟
-        ss["open_dialog"] = "seat"
-        flash("success", f"已互換 {g.players[sel]} 與 {g.players[i]} 的位置。")
+        order[pick], order[i] = order[i], order[pick]
+        a, b = d.players[pick], d.players[i]
+        d.reseat(order)
+        ss["seat_pick"], ss["seat_mode"] = None, None
+        flash("success", f"已互換 {a} 與 {b} 的位置。")
+    else:
+        ss["seat_pick"] = None if pick == i else i
+        ss["seat_mode"] = None
+
+
+def seat_mode_cb(mode: str):
+    ss["seat_mode"] = mode
+
+
+def seat_dealer_cb():
+    d = ss["seat_draft"]
+    d.dealer = ss["seat_pick"]
+    d.streak = max(0, int(ss.get("dealer_streak_in", 0)))
+    ss["seat_mode"] = None
+
+
+def seat_replace_cb(name: str):
+    d = ss["seat_draft"]
+    d.players[ss["seat_pick"]] = name
+    ss["seat_mode"] = None
+
+
+def seat_save():
+    ss["game"] = ss.pop("seat_draft")
+    ss["seat_pick"] = ss["seat_mode"] = None
+    flash("success", "已儲存位置調整。")
 
 
 def resume_archived(idx: int):
@@ -295,7 +322,6 @@ def load_backup():
     restore_state(data)
     ss["_views_sig"] = "stale"          # 讓雲端的「過去牌局」報表重新寫入
     ss["view_rot"] = 0
-    ss["swap_sel"] = None
     ss["backup_ok"] = False
     flash("success", "已還原全部備份。")
 
@@ -633,45 +659,48 @@ def adjust_dialog(v: int):
             st.rerun()
 
 
-def set_dealer_cb(i: int):
-    g = ss["game"]
-    g.dealer = i                                       # 直接改欄位，不依賴 mahjong_core 的新方法
-    g.streak = max(0, int(ss.get("dealer_streak_in", 0)))
-    ss["_swap_done"] = True
-    ss["open_dialog"] = "seat"
-    flash("success", f"已把莊家改為 {g.players[i]}（連莊 {g.streak}）。")
-
-
-@st.dialog("調整位置")
-def seat_dialog(v: int):
-    if ss.pop("_swap_done", False):
-        st.rerun()  # 互換完成：整頁重跑（背景牌桌更新），並重新開啟本視窗
-    g: Game = ss["game"]
-    st.caption("先點一位玩家，再點要和他互換位置的另一位。座位順序就是輪莊順序，"
-               "積分與紀錄會跟著玩家走。")
-    sel = ss.get("swap_sel")
-    rot = ss["view_rot"]
+@st.dialog("調整位置設定")
+def seat_dialog(v: int, roster: list):
+    d: Game | None = ss.get("seat_draft")
+    if d is None:
+        st.rerun()
+    pick, mode, rot = ss.get("seat_pick"), ss.get("seat_mode"), ss["view_rot"]
 
     def cell(pos):
         i = (pos + rot) % 4
-        mark = "🔸 " if sel == i else ""
-        st.button(f"{mark}{g.players[i]}", key=f"swap_{pos}", on_click=tap_seat, args=(i,))
+        mark = ("🔸 " if pick == i else "") + ("🔴莊 " if d.dealer == i else "")
+        st.button(f"{mark}{d.players[i]}", key=f"seatpick_{pos}", on_click=seat_pick_cb, args=(i,))
 
     seat_cross(cell, key="seatswap_board")
-    if sel is not None:
-        st.caption(f"已選：{g.players[sel]}。再點另一位互換，或再點一次自己取消。")
-
-    st.divider()
-    st.markdown("**更改莊家**")
-    st.caption(f"目前莊家：{md_escape(g.players[g.dealer])}（連莊 {g.streak}）。"
-               "圈風與局數不變，連莊數依下方設定。")
-    st.number_input("改莊後的連莊數", min_value=0, max_value=20, value=0, step=1,
-                    key="dealer_streak_in")
-    for i in range(4):
-        is_dealer = i == g.dealer
-        st.button(("🔴 " if is_dealer else "") + g.players[i] + ("（現任莊家）" if is_dealer else ""),
-                  key=f"set_dealer_{i}", on_click=set_dealer_cb, args=(i,), disabled=is_dealer,
-                  use_container_width=True)
+    with st.container(key="card_seatpanel"):
+        if pick is None:
+            st.caption("點一位玩家，可設為莊家、交換座位或更換玩家。")
+        else:
+            st.markdown(f"**正在調整：{md_escape(d.players[pick])}**")
+            c1, c2, c3 = st.columns(3)
+            c1.button("設為莊家", key="sp_dealer", on_click=seat_dealer_cb, disabled=d.dealer == pick)
+            c2.button("交換座位", key="sp_swap", on_click=seat_mode_cb, args=("swap",))
+            c3.button("更換玩家", key="sp_replace", on_click=seat_mode_cb, args=("replace",))
+            st.number_input("設為莊家後的連莊數", min_value=0, max_value=20, value=0, step=1,
+                            key="dealer_streak_in")
+            if mode == "swap":
+                st.caption("再點要互換的另一位玩家。")
+            elif mode == "replace":
+                free = [n for n in roster if n not in d.players]
+                if not free:
+                    st.caption("玩家名單裡沒有其他人可換，請先到「設定 → 玩家名單」新增。")
+                else:
+                    new = pick_choice("換成", free, key=f"rep_{pick}_{abs(hash(tuple(free)))}")
+                    st.button(f"確定換成 {new}", key="sp_replace_ok", on_click=seat_replace_cb,
+                              args=(new,))
+    st.caption("座位順序就是輪莊順序，積分與紀錄跟著座位走。")
+    cancel, save = st.columns(2)
+    if cancel.button("取消", key="seat_cancel"):
+        ss.pop("seat_draft", None)
+        st.rerun()
+    if save.button("儲存變更", key="seat_save", type="primary"):
+        seat_save()
+        st.rerun()
 
 
 @st.dialog("統計／結算")
@@ -701,7 +730,6 @@ def settle_dialog(v: int):
     if st.button("結束牌局並歸檔", type="primary", disabled=not sure, key=f"end_btn_{v}"):
         ss["archive"].append(archive_entry(g))
         ss["game"] = None
-        ss["swap_sel"] = None
         flash("success", f"牌局 {g.no} 已結束並收進「牌局紀錄」。")
         st.rerun()
 
@@ -842,7 +870,7 @@ with tab_game:
             with tb[3]:
                 st.button("🔄\n旋轉視角", key="tb_rotate", on_click=rotate_view)
             with tb[4]:
-                st.button("🔀\n調整位置", key="tb_seat", on_click=request_dialog, args=("seat",))
+                st.button("🔀\n調整位置", key="tb_seat", on_click=open_seat_dialog)
         st.divider()
 
         # ---- 十字座位
@@ -886,7 +914,7 @@ with tab_game:
         which = ss.pop("open_dialog", None)
         if which in ("adjust", "settle", "seat"):
             ss["dlg_v"] += 1
-            {"adjust": adjust_dialog, "settle": settle_dialog, "seat": seat_dialog}[which](ss["dlg_v"])
+            {"adjust": adjust_dialog, "settle": settle_dialog, "seat": lambda v: seat_dialog(v, parse_roster(ss["roster_text"]))}[which](ss["dlg_v"])
 
 # ------------------------------------------------------------------ 牌局紀錄
 with tab_hist:
