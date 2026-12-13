@@ -90,12 +90,20 @@ h1, h2, h3, h4, .stMarkdown, [data-testid="stCaptionContainer"] { text-shadow: 0
     color: $gold; margin: 0 0 0.5rem; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
 }
 
+.st-key-winform [data-testid="stHorizontalBlock"] { align-items: center !important; }
+.st-key-winform [data-testid="stColumn"]:first-child { flex: 0 0 4.6rem !important; }
+.st-key-card_winsum .formula { text-align: center; font-size: 1.05rem; margin-bottom: 0.5rem; }
+.st-key-card_winsum .chips { display: flex; gap: 0.5rem; justify-content: center; flex-wrap: wrap; }
+.st-key-card_winsum .chip { text-align: center; min-width: 4.2rem; padding: 0.3rem 0.6rem;
+    border: 1px solid rgba(244,237,220,0.35); border-radius: 0.6rem; font-weight: 700; }
+
 /* ===================== 版面：手機也維持橫向並排 ===================== */
 .st-key-seat_board [data-testid="stHorizontalBlock"],
 .st-key-newgame_board [data-testid="stHorizontalBlock"],
 .st-key-seatswap_board [data-testid="stHorizontalBlock"],
 .st-key-toolbar [data-testid="stHorizontalBlock"],
 .st-key-pies [data-testid="stHorizontalBlock"],
+.st-key-winform [data-testid="stHorizontalBlock"],
 .st-key-card_seatpanel [data-testid="stHorizontalBlock"] {
     flex-wrap: nowrap !important;
     gap: 0.35rem !important;
@@ -105,6 +113,7 @@ h1, h2, h3, h4, .stMarkdown, [data-testid="stCaptionContainer"] { text-shadow: 0
 .st-key-seatswap_board [data-testid="stColumn"],
 .st-key-toolbar [data-testid="stColumn"],
 .st-key-pies [data-testid="stColumn"],
+.st-key-winform [data-testid="stColumn"],
 .st-key-card_seatpanel [data-testid="stColumn"],
 .st-key-pies [data-testid="column"],
 .st-key-seat_board [data-testid="column"],
